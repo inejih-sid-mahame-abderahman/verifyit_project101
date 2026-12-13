@@ -1,6 +1,7 @@
 import os, re, json, uuid
 from django.shortcuts import render, redirect
 from django.contrib import messages
+from django.http import JsonResponse
 
 # ---------- UI strings: (English, Français, العربية) ----------
 S = {
@@ -13,6 +14,7 @@ S = {
  "comm_post": ("Post to community", "Publier", "انشر"),
  "comm_login": ("Log in to report a scam.", "Connectez-vous pour signaler une arnaque.", "سجّل الدخول للإبلاغ عن احتيال."),
  "comm_empty": ("No reports yet. Be the first to warn others.", "Aucun signalement. Soyez le premier à avertir.", "لا بلاغات بعد. كن أول من يحذّر الآخرين."),
+ "comm_view_all": ("See all reports →", "Voir tous les signalements →", "شاهد كل البلاغات ←"),
  "analyze": ("Check a message", "Vérifier un message", "افحص رسالة"),
  "storage": ("Evidence", "Preuves", "الأدلة"),
  "login": ("Log in", "Connexion", "دخول"),
@@ -163,17 +165,41 @@ def ctx(request, **kw):
     d.update(kw); return d
 
 def _real(v):
+    """Return the value only if it looks like a real credential (not a placeholder)."""
     v = (v or "").strip()
-    return v if v and not any(x in v.upper() for x in ("YOUR_", "SERVER_SIDE", "CHANGE")) else ""
+    if not v:
+        return ""
+    up = v.upper()
+    for bad in ("YOUR_", "CHANGE", "YOUR-PROJECT", "XXX", "PLACEHOLDER"):
+        if bad in up:
+            return ""
+    return v
 
 def sb_client(kind="auth"):
     """auth -> anon key first; storage -> service-role key first. Placeholder values are ignored."""
     from supabase import create_client
     url = _real(os.getenv("SUPABASE_URL"))
-    anon, svc = _real(os.getenv("SUPABASE_ANON_KEY")), _real(os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
+    anon = _real(os.getenv("SUPABASE_ANON_KEY"))
+    svc  = _real(os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
     key = (anon or svc) if kind == "auth" else (svc or anon)
-    if not url or not key or "YOUR_PROJECT" in url: return None
-    return create_client(url, key)
+    missing = []
+    if not url:
+        missing.append("SUPABASE_URL")
+    if not key:
+        missing.append("SUPABASE_ANON_KEY" if kind == "auth" else "SUPABASE_SERVICE_ROLE_KEY")
+    if "YOUR-PROJECT" in url.upper():
+        missing.append("SUPABASE_URL(is placeholder)")
+    if missing:
+        import logging
+        logging.getLogger(__name__).warning(
+            "Supabase not configured for %s: missing/invalid %s", kind, missing)
+        return None
+    try:
+        return create_client(url, key)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).exception("Supabase create_client failed: %s", e)
+        return None
 
 def _err(e):
     import logging
@@ -304,6 +330,7 @@ def upload_view(request):
     return redirect(back)
 
 upload_page = upload_view
+
 def community_view(request):
     uid, email = request.session.get("user_id"), request.session.get("email")
     bucket = os.getenv("SUPABASE_STORAGE_BUCKET", "verification-uploads")
@@ -358,3 +385,27 @@ def community_view(request):
         lvl = p.get("level") or ""
         posts.append({**p, "url": url, "label": T[lang].get(lvl, "") if lvl else ""})
     return render(request, "core/community.html", ctx(request, posts=posts))
+
+# ---------- env probe (temporary, for deployed diagnostics) ----------
+def _envprobe(request):
+    debug = os.getenv("DJANGO_DEBUG", "").lower() == "true"
+    if not debug and not request.session.get("user_id"):
+        return JsonResponse({"error": "not allowed (set DJANGO_DEBUG=True or log in)"}, status=403)
+    url = os.getenv("SUPABASE_URL") or ""
+    anon = os.getenv("SUPABASE_ANON_KEY") or ""
+    svc = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or ""
+    return JsonResponse({
+        "SUPABASE_URL_set": bool(url),
+        "SUPABASE_URL_prefix": url[:35],
+        "SUPABASE_URL_ok": bool(_real(url)),
+        "SUPABASE_ANON_KEY_set": bool(anon),
+        "SUPABASE_ANON_KEY_len": len(anon),
+        "SUPABASE_ANON_KEY_ok": bool(_real(anon)),
+        "SUPABASE_SERVICE_ROLE_KEY_set": bool(svc),
+        "SUPABASE_SERVICE_ROLE_KEY_len": len(svc),
+        "SUPABASE_SERVICE_ROLE_KEY_ok": bool(_real(svc)),
+        "bucket": os.getenv("SUPABASE_STORAGE_BUCKET", "verification-uploads"),
+        "sb_client_auth": sb_client("auth") is not None,
+        "sb_client_storage": sb_client("storage") is not None,
+        "debug": debug,
+    })
