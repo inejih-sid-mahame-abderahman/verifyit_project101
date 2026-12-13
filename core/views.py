@@ -288,3 +288,57 @@ def upload_view(request):
     return redirect(back)
 
 upload_page = upload_view
+def community_view(request):
+    uid, email = request.session.get("user_id"), request.session.get("email")
+    bucket = os.getenv("SUPABASE_STORAGE_BUCKET", "verification-uploads")
+    client = sb_client("storage")
+    lang = request.session.get("lang", "en")
+
+    if request.method == "POST":
+        if not uid:
+            messages.error(request, T[lang]["comm_login"]); return redirect("login")
+        text = request.POST.get("text", "").strip()[:2000]
+        if not text:
+            messages.error(request, {"en": "Add a short description.", "fr": "Ajoutez une description.", "ar": "أضف وصفًا قصيرًا."}[lang])
+            return redirect("community")
+        img = request.FILES.get("image")
+        key = ""
+        if img:
+            sig = SIGS.get(img.content_type)
+            data = img.read(3 * 1024 * 1024 + 1)
+            ok = sig and len(data) <= 3 * 1024 * 1024 and data.startswith(sig[0]) and (img.content_type != "image/webp" or data[8:12] == b"WEBP")
+            if not ok:
+                messages.error(request, {"en": "Use a real JPG, PNG or WEBP under 3 MB.", "fr": "Utilisez un vrai JPG, PNG ou WEBP de moins de 3 Mo.", "ar": "استخدم صورة JPG أو PNG أو WEBP أقل من 3 ميغابايت."}[lang])
+                return redirect("community")
+            if client is None:
+                messages.error(request, "Supabase is not configured in .env."); return redirect("community")
+            key = f"community/{uuid.uuid4().hex}.{sig[1]}"
+            try:
+                client.storage.from_(bucket).upload(key, data, {"content-type": img.content_type})
+            except Exception as e:
+                messages.error(request, "Image upload failed." + _err(e)); return redirect("community")
+        # run the same rule engine so community posts get a risk tag
+        base, _ = rule_check(text, lang)
+        level = base["risk_level"] if base["risk_level"] != "uncertain" else ""
+        # store the post in the session (no new table needed for now)
+        posts = request.session.get("community_posts", [])
+        posts.insert(0, {"author": email or "anon", "text": text, "image_key": key,
+                          "level": level, "created": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d %H:%M")})
+        request.session["community_posts"] = posts[:50]
+        messages.success(request, {"en": "Posted. Thanks for warning others.", "fr": "Publié. Merci d'avertir les autres.", "ar": "تم النشر. شكرًا لتحذير الآخرين."}[lang])
+        return redirect("community")
+
+    # GET: build list with signed URLs
+    raw = request.session.get("community_posts", [])
+    posts = []
+    for p in raw:
+        url = ""
+        if p.get("image_key") and client:
+            try:
+                r = client.storage.from_(bucket).create_signed_url(p["image_key"], 300)
+                url = r.get("signedURL") or r.get("signedUrl") or ""
+            except Exception:
+                pass
+        lvl = p.get("level") or ""
+        posts.append({**p, "url": url, "label": T[lang].get(lvl, "") if lvl else ""})
+    return render(request, "core/community.html", ctx(request, posts=posts))
