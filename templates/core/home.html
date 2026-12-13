@@ -11,4 +11,9 @@
 <section class="vault" id="evidence"><div><h2>{{ t.ev_h }}</h2><p>{{ t.ev_p }}</p></div>
 {% if email %}<form method="post" action="/upload/" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="next" value="home"><label for="shot">JPG · PNG · WEBP · 3 MB</label><input id="shot" type="file" name="screenshot" accept="image/jpeg,image/png,image/webp" required><button class="go">{{ t.up_btn }}</button> <a href="/upload/" style="margin-inline-start:10px;font-weight:600">{{ t.gal_h }}</a></form>
 {% else %}<div class="lock"><span>{{ t.auth_p }}</span><a class="btn go" href="/login/">{{ t.ev_login }}</a></div>{% endif %}</section>
+<section class="comm-home"><div class="comm-head"><h2>{{ t.comm_h }}</h2><a href="/community/" style="font-weight:600;text-decoration-color:var(--gold);text-decoration-thickness:3px;text-underline-offset:3px">{{ t.comm_view_all }}</a></div>
+<p class="m" style="margin:6px 0 18px">{{ t.comm_p }}</p>
+{% if posts %}<div class="comm-grid">{% for p in posts %}<a class="comm-card" href="/community/"><p class="txt" dir="auto">{{ p.text|truncatechars:120 }}</p>{% if p.url %}<img src="{{ p.url }}" alt="" loading="lazy">{% endif %}{% if p.level %}<span class="tag {{ p.level }}">{{ p.label }}</span>{% endif %}</a>{% endfor %}</div>
+{% else %}<p class="m" style="margin:0">{{ t.comm_empty }}</p>{% endif %}
+</section>
 <section class="seen"><h2>{{ t.local_h }}</h2><div class="pat">{% for title, text in local %}<div><h3>{{ title }}</h3><p>{{ text }}</p></div>{% endfor %}</div></section></div>{% endblock %}
