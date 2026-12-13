@@ -189,6 +189,22 @@ def home(request):
         demo = c["t"]["demo"]
         c["demo"] = segments(demo, find_spans(demo)[0])
     c["local"] = c["t"]["local"]
+    # preview the 3 newest community posts
+    client = sb_client("storage")
+    bucket = os.getenv("SUPABASE_STORAGE_BUCKET", "verification-uploads")
+    lang = request.session.get("lang", "en")
+    preview = []
+    for p in request.session.get("community_posts", [])[:3]:
+        url = ""
+        if p.get("image_key") and client:
+            try:
+                r = client.storage.from_(bucket).create_signed_url(p["image_key"], 300)
+                url = r.get("signedURL") or r.get("signedUrl") or ""
+            except Exception:
+                pass
+        lvl = p.get("level") or ""
+        preview.append({**p, "url": url, "label": T[lang].get(lvl, "") if lvl else ""})
+    c["posts"] = preview
     return render(request, "core/home.html", c)
 
 def analyze(request):
