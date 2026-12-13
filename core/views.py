@@ -4,6 +4,15 @@ from django.contrib import messages
 
 # ---------- UI strings: (English, Français, العربية) ----------
 S = {
+     "comm_h": ("Community reports", "Signalements communautaires", "بلاغات المجتمع"),
+ "comm_p": ("See what scams other people received. Post a screenshot or paste the text — never include your PIN, passwords or codes.", "Voyez les arnaques reçues par d'autres. Publiez une capture ou collez le texte — jamais de PIN, mot de passe ou code.", "اطّلع على ما وصل للآخرين. انشر لقطة شاشة أو الصق النص — دون رموز أو كلمات مرور أبدًا."),
+ "comm_new": ("Report a scam you received", "Signaler une arnaque reçue", "أبلغ عن احتيال وصلك"),
+ "comm_text": ("What happened?", "Que s'est-il passé ?", "ماذا حدث؟"),
+ "comm_ph": ("Describe the message (hide names and numbers).", "Décrivez le message (masquez noms et numéros).", "صف الرسالة (أخفِ الأسماء والأرقام)."),
+ "comm_img": ("Screenshot (optional)", "Capture d'écran (facultatif)", "لقطة شاشة (اختياري)"),
+ "comm_post": ("Post to community", "Publier", "انشر"),
+ "comm_login": ("Log in to report a scam.", "Connectez-vous pour signaler une arnaque.", "سجّل الدخول للإبلاغ عن احتيال."),
+ "comm_empty": ("No reports yet. Be the first to warn others.", "Aucun signalement. Soyez le premier à avertir.", "لا بلاغات بعد. كن أول من يحذّر الآخرين."),
  "analyze": ("Check a message", "Vérifier un message", "افحص رسالة"),
  "storage": ("Evidence", "Preuves", "الأدلة"),
  "login": ("Log in", "Connexion", "دخول"),
